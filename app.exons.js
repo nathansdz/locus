@@ -10,31 +10,51 @@
   function fmtLen(n) {
     if (n >= 1e6) return (n / 1e6).toFixed(2) + " Mb";
     if (n >= 1e3) return (n / 1e3).toFixed(1) + " kb";
-    return n + " pb";
+    if (n < 1) return n.toFixed(2) + " pb";
+    return (Math.round(n * 100) / 100) + " pb";
+  }
+
+  function niceStep(pxPerBp) {
+    var target = 90 / pxPerBp;
+    var mag = Math.pow(10, Math.floor(Math.log10(Math.max(1, target))));
+    var n = target / mag;
+    return (n >= 5 ? 5 : n >= 2 ? 2 : 1) * mag;
   }
 
   function txSvg(tx, strand) {
-    var W = 1000, pad = 40, y = 46;
+    var pad = 46, y = 52, H = 122;
     var exons = tx.exons.slice().sort(function (a, b) { return a[0] - b[0]; });
     var tstart = exons[0][0], tend = exons[exons.length - 1][1];
     var span = Math.max(1, tend - tstart + 1);
-    function x(pos) { return pad + (pos - tstart) / span * (W - 2 * pad); }
+    var lens = exons.map(function (e) { return e[1] - e[0] + 1; }).sort(function (a, b) { return a - b; });
+    var med = lens[Math.floor(lens.length / 2)] || 1;
+    var pxPerBp = Math.min(26 / med, 8);
+    var W = span * pxPerBp;
+    if (W > 24000) { pxPerBp = 24000 / span; W = 24000; }
+    if (W < 1100) { pxPerBp = 1100 / span; W = 1100; }
+    W = Math.ceil(W) + 2 * pad;
+    function x(pos) { return pad + (pos - tstart) * pxPerBp; }
     var parts = [];
     parts.push('<line class="intron" x1="' + x(tstart).toFixed(1) + '" y1="' + y + '" x2="' + x(tend).toFixed(1) + '" y2="' + y + '"/>');
     exons.forEach(function (e, i) {
-      var x1 = x(e[0]), x2 = x(e[1]);
-      parts.push('<rect class="exon" x="' + x1.toFixed(1) + '" y="' + (y - 16) + '" width="' + Math.max(3, x2 - x1).toFixed(1) + '" height="32" rx="2"><title>exon ' + (i + 1) + " — " + e[0] + "-" + e[1] + " (" + fmtLen(e[1] - e[0] + 1) + ")</title></rect>");
-      if (x2 - x1 > 16) {
-        parts.push('<text class="exon-label" x="' + ((x1 + x2) / 2).toFixed(1) + '" y="' + (y + 4) + '">' + (i + 1) + "</text>");
+      var x1 = x(e[0]), w = Math.max(1.5, (e[1] - e[0] + 1) * pxPerBp);
+      parts.push('<rect class="exon" x="' + x1.toFixed(1) + '" y="' + (y - 17) + '" width="' + w.toFixed(1) + '" height="34" rx="3"><title>exon ' + (i + 1) + " — " + e[0] + "-" + e[1] + " (" + fmtLen(e[1] - e[0] + 1) + ")</title></rect>");
+      if (w >= 14) {
+        parts.push('<text class="exon-label" x="' + (x1 + w / 2).toFixed(1) + '" y="' + (y + 4) + '">' + (i + 1) + "</text>");
       }
     });
     var dir = strand < 0 ? -1 : 1;
     var tipX = dir > 0 ? Math.min(W - 4, x(tend) + 16) : Math.max(4, x(tstart) - 16);
     parts.push('<path class="strand-arrow" d="M ' + tipX.toFixed(1) + " " + y + " L " + (tipX - dir * 14).toFixed(1) + " " + (y - 8) + " L " + (tipX - dir * 14).toFixed(1) + " " + (y + 8) + ' Z"/>');
-    parts.push('<text class="strand-label" x="' + (dir > 0 ? W - 4 : 4) + '" y="' + (y - 22) + '" text-anchor="' + (dir > 0 ? "end" : "start") + '">' + (dir > 0 ? "3′" : "5′") + "</text>");
-    parts.push('<text class="strand-label" x="' + (dir > 0 ? 4 : W - 4) + '" y="' + (y - 22) + '" text-anchor="' + (dir > 0 ? "start" : "end") + '">' + (dir > 0 ? "5′" : "3′") + "</text>");
-    parts.push('<text class="tx-label" x="' + pad + '" y="86">' + esc(tx.id) + " — " + exons.length + " exons · " + fmtLen(span) + "</text>");
-    return '<svg class="exon-svg" viewBox="0 0 ' + W + ' 96" preserveAspectRatio="xMidYMid meet" role="img" aria-label="ARN pré-messager">' + parts.join("") + "</svg>";
+    parts.push('<text class="strand-label" x="4" y="' + (y - 24) + '" text-anchor="start">' + (dir > 0 ? "5′" : "3′") + "</text>");
+    parts.push('<text class="strand-label" x="' + (W - 4) + '" y="' + (y - 24) + '" text-anchor="end">' + (dir > 0 ? "3′" : "5′") + "</text>");
+    parts.push('<text class="tx-label" x="' + pad + '" y="86">' + esc(tx.id) + " — " + exons.length + " exons · " + fmtLen(span) + " · échelle réelle : 1 px = " + fmtLen(1 / pxPerBp) + "</text>");
+    var step = niceStep(pxPerBp), sw = step * pxPerBp, sy = 106;
+    parts.push('<line class="scale-bar" x1="' + pad + '" y1="' + sy + '" x2="' + (pad + sw).toFixed(1) + '" y2="' + sy + '"/>');
+    parts.push('<line class="scale-bar" x1="' + pad + '" y1="' + (sy - 5) + '" x2="' + pad + '" y2="' + (sy + 5) + '"/>');
+    parts.push('<line class="scale-bar" x1="' + (pad + sw).toFixed(1) + '" y1="' + (sy - 5) + '" x2="' + (pad + sw).toFixed(1) + '" y2="' + (sy + 5) + '"/>');
+    parts.push('<text class="scale-label" x="' + (pad + sw / 2).toFixed(1) + '" y="' + (sy - 8) + '">' + fmtLen(step) + "</text>");
+    return '<svg class="exon-svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="ARN pré-messager">' + parts.join("") + "</svg>";
   }
 
   function cardInner(sym, data, txIndex) {
@@ -48,7 +68,7 @@
     }
     return select +
       '<div class="exon-svg-wrap" data-sym="' + esc(sym) + '" data-tx="' + (txIndex || 0) + '">' + txSvg(tx, data.strand) + "</div>" +
-      '<p class="pheno-src">ARN pré-messager : <strong>exons</strong> (blocs) et <strong>introns</strong> (ligne fine), transcrit canonique Ensembl GRCh38 — chr' + esc(data.chr) + " " + data.start + "-" + data.end + (data.strand < 0 ? " (brin −)" : " (brin +)") + ".</p>";
+      '<p class="pheno-src">ARN pré-messager à l\'échelle réelle : <strong>exons</strong> (blocs) et <strong>introns</strong> (ligne fine), barre d\'échelle en bas — défilement horizontal pour les grands gènes. Transcrit canonique Ensembl GRCh38 — chr' + esc(data.chr) + " " + data.start + "-" + data.end + (data.strand < 0 ? " (brin −)" : " (brin +)") + ".</p>";
   }
 
   function cardHtml(sym, data, txIndex) {

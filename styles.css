@@ -672,7 +672,9 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 /* ---------- ARN pré-messager (exons/introns) ---------- */
 
 .exon-svg-wrap { margin-top: 10px; overflow-x: auto; }
-.exon-svg { display: block; width: 100%; min-width: 480px; height: 96px; }
+.exon-svg { display: block; }
+.exon-svg .scale-bar { stroke: var(--muted); stroke-width: 1.5; }
+.exon-svg .scale-label { fill: var(--muted); font-family: var(--font-mono); font-size: 11px; text-anchor: middle; }
 .exon-svg .intron { stroke: var(--faint); stroke-width: 2; }
 .exon-svg .exon { fill: var(--accent); stroke: var(--accent-bright); stroke-width: 1; }
 .exon-svg .exon-label { fill: #fff; font-family: var(--font-mono); font-size: 12px; text-anchor: middle; }
